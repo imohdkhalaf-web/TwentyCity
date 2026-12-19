@@ -102,4 +102,30 @@
 <div id="player" hidden><video id="film" controls playsinline></video><div id="lineup"><strong id="nowTitle"></strong><button id="nextFilm">Next video →</button></div><div id="filmError"></div></div>
 <div id="arcade" hidden><canvas id="course" width="800" height="400"></canvas><div id="pad"><button id="leftLane">Left</button><button id="launch">Start</button><button id="rightLane">Right</button></div></div>
 </div></div>
-<script src="twentycity-v4.js?v=18"></script></body></html>
+<script src="twentycity-v4.js?v=18"></script>s<style>
+#tcLoading{position:fixed;inset:0;z-index:99999;background:linear-gradient(150deg,#142b49,#436b8e,#101827);color:white;display:grid;place-items:center;font-family:system-ui,sans-serif;transition:opacity .6s;}
+#tcLoading[hidden]{display:none}#tcLoading .tcPanel{width:min(85%,480px);text-align:center}#tcLoading h1{font-size:clamp(36px,8vw,64px);margin:12px 0 45px}#tcLoading h1 span{color:#ffcf54}#tcTrack{height:9px;background:#ffffff30;border-radius:20px;overflow:hidden;margin:16px 0}#tcBar{height:100%;width:0;background:linear-gradient(90deg,#ff923b,#ffe66a);transition:width .15s;border-radius:20px}#tcLoading small{letter-spacing:4px}#tcLoading footer{position:absolute;bottom:24px;opacity:.6;font-size:12px}
+</style>
+<div id="tcLoading" hidden><div class="tcPanel"><small>M20GAMES PRESENTS</small><h1>TWENTY<span>CITY</span></h1><div id="tcStatus">Generating Map</div><div id="tcTrack" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="tcBar"></div></div><div id="tcPercent">0%</div></div><footer>© 2026 M20Games</footer></div>
+<script>
+// Call await twentyCityLoading(prepareGame, joinGame) from your existing Play handler.
+// prepareGame must return a promise that resolves when the world/server is ready.
+// joinGame is your existing spawn/join function.
+async function twentyCityLoading(prepareGame, joinGame) {
+ const screen=document.getElementById('tcLoading');
+ const status=document.getElementById('tcStatus');
+ const bar=document.getElementById('tcBar');
+ const percent=document.getElementById('tcPercent');
+ const stages=[[15,'Generating Map'],[25,'Loading Resources'],[35,'Generating Buildings'],[45,'Preparing Players'],[55,'Loading Vehicles'],[65,'Generating Sounds'],[75,'Loading Animations'],[85,'Rendering Environment'],[95,'Preparing Game Controls'],[100,'Finalizing World']];
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ function show(p){bar.style.width=p+'%';percent.textContent=p+'%';document.getElementById('tcTrack').setAttribute('aria-valuenow',p);status.textContent=p===100?'Joining TwentyCity...':stages.find(s=>p<s[0])[1];}
+ screen.hidden=false;screen.style.opacity='1';show(0);
+ let error=null;
+ const ready=Promise.resolve().then(prepareGame).catch(e=>{error=e;});
+ try {
+  for(let p=1;p<=99;p++){await sleep(55);if(error)throw error;show(p);}
+  await ready;if(error)throw error;
+  show(100);await sleep(350);await joinGame();screen.style.opacity='0';await sleep(600);screen.hidden=true;
+ }catch(e){status.textContent='Unable to join. Returning to menu...';await sleep(1800);screen.hidden=true;throw e;}
+}
+</script></body></html>
