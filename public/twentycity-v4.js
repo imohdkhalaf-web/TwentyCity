@@ -1,4 +1,9 @@
 'use strict';
+const TC_MARK='';
+const tcFont=document.createElement('style');
+tcFont.textContent='@font-face{font-family:TwentyCoin;src:url(data:font/ttf;base64,AAEAAAAKAIAAAwAgT1MvMiTgNegAAAEoAAAAYGNtYXAADOBTAAABkAAAADRnbHlmh5DrkQAAAcwAAABGaGVhZDGXk3IAAACsAAAANmhoZWEHPAOpAAAA5AAAACRobXR4BD0AAAAAAYgAAAAGbG9jYQAjAAAAAAHEAAAABm1heHAABAAWAAABCAAAACBuYW1lpAWr4gAAAhQAAADVcG9zdGQGAnQAAALsAAAAKQABAAAAAQAAwhYMv18PPPUAAwPoAAAAAOdMp9IAAAAA50yn0gBVAAADkwLuAAAAAwACAAAAAAAAAAEAAANS/2oAAAPoAFUAVQOTAAEAAAAAAAAAAAAAAAAAAAABAAEAAAACABQAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwPoAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAPz8/PwAA4ADgAANS/2oAAANSAJYAAAAAAAAAAAAAAAAAAAAgAAAD6AAAAFUAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAIAAAAAQABAABAADgAP//AADgAP//IAEAAQAAAAAAAAAAACMAAAABAFUAAAOTAu4AEwAAEyEVJiMRNxUnBhcjNicHNRcRIgdVAz6Mw25uAw20DQNubsOMAu6UCv71CoIKm1BQmwqCCgELCgAAAAAAAAoAfgABAAAAAAABAAoAAAABAAAAAAACAAcACgABAAAAAAADAAwAEQABAAAAAAAEAAoAAAABAAAAAAAGAAoAAAADAAEECQABABQAHQADAAEECQACAA4AMQADAAEECQADABgAPwADAAEECQAEABQAHQADAAEECQAGABQAHVR3ZW50eUNvaW5SZWd1bGFyVHdlbnR5Q29pbi0xAFQAdwBlAG4AdAB5AEMAbwBpAG4AUgBlAGcAdQBsAGEAcgBUAHcAZQBuAHQAeQBDAG8AaQBuAC0AMQAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAECAnRjAAAA) format("truetype");unicode-range:U+E000} body,button,input,select,textarea{font-family:TwentyCoin,system-ui,-apple-system,sans-serif!important}';
+document.head.append(tcFont);
+
 const $=id=>document.getElementById(id), canvas=$('world'), gl=canvas.getContext('webgl',{antialias:true,alpha:false});
 const ctx2=gl?null:canvas.getContext('2d');
 let prog,attr,uni;
@@ -131,7 +136,17 @@ const homeLots=homeBlocks.flatMap(([x,z])=>Array.from({length:4},(_,k)=>({x:x+13
 let inviteTime=0;let homeSlot=0,homePrefs={wall:0,pc:0,furniture:0,net:0,locked:false,car:false},doorbellTime=0;
 try{let pref=JSON.parse(localStorage.getItem('tc.home.v2')||'{}');for(let k of ['wall','pc','furniture','net'])if(Number.isInteger(pref[k])&&pref[k]>=0&&pref[k]<=3)homePrefs[k]=pref[k];homePrefs.locked=!!pref.locked;homePrefs.car=!!pref.car;let slot=Number(localStorage.getItem('tc.home.slot'));if(Number.isInteger(slot)&&slot>=0&&slot<20)homeSlot=slot}catch{}
 function saveHome(){try{localStorage.setItem('tc.home.v2',JSON.stringify(homePrefs));localStorage.setItem('tc.home.slot',String(homeSlot))}catch{}}
-function homeLot(){return homeLots[homeSlot]}
+const apartments=[
+ {name:'Skyline Residences',sign:'SKYLINE',x:-27,z:-31,color:0x496985,levels:5},
+ {name:'Sunset Heights',sign:'SUNSET',x:-13,z:-31,color:0xb77b60,levels:4},
+ {name:'Metro View',sign:'METRO',x:-27,z:-18,color:0x416f69,levels:6}
+];
+const aptPrice=10000;
+let ownedApts=[],activeApt=-1;
+function homeLot(){return apartments[activeApt]||homeLots[homeSlot]}
+function homeName(){return apartments[activeApt]?.name||'House #'+(homeSlot+1)}
+function apartmentAt(x,z){return apartments.findIndex(a=>a.x===x&&a.z===z)}
+
 function lotAt(x,z){return homeLots.findIndex(h=>h.x===x&&h.z===z)}
 function lotLocked(slot){return slot>=0&&slot!==homeSlot&&peers.some(q=>q.slot===slot&&q.locked)}
 function goHome(){leaveSeat();driving=false;liftReturn=null;let h=homeLot();ox=Math.floor(h.x/40+.5)*40;oz=Math.floor(h.z/40+.5)*40;p={x:h.x-ox,y:.2,z:h.z+4.7-oz,yaw:0,pitch:-.115,vy:0,ground:true};city();auto=false;bob=0;keys={};clearPace()}
@@ -206,20 +221,35 @@ function fabric(){
  }}
 }
 
+const aptLetters={S:[31,16,16,31,1,1,31],K:[17,18,20,24,20,18,17],Y:[17,17,10,4,4,4,4],L:[16,16,16,16,16,16,31],I:[31,4,4,4,4,4,31],N:[17,25,21,19,17,17,17],E:[31,16,16,30,16,16,31],U:[17,17,17,17,17,17,14],T:[31,4,4,4,4,4,4],M:[17,27,21,17,17,17,17],R:[30,17,17,30,20,18,17],O:[14,17,17,17,17,17,14]};
+function apartmentFacade(B,a){
+ const h=a.levels*3.05;
+ B(-5,3.37,0,10,h-3.37,9,a.color,true);
+ B(-5.25,h, -.25,10.5,.28,9.5,0xe2ddd0,true);
+ for(let y=3.7;y<h-1;y+=3.05){
+  B(-5.12,y-.13,-.14,10.24,.14,.19,0xc5cbd0);
+  for(let x=-4.35;x<4;x+=2.1){B(x,y,.0,1.52,1.62,.025,0x172b3a);B(x+.11,y+.12,-.035,1.3,1.38,.035,0x8eb9c7);B(x+.74,y+.12,-.061,.045,1.38,.025,0xe0e5e5);}
+  for(let z=1;z<8;z+=2.1){B(-5.039,y,z,.035,1.62,1.52,0x709aaa);B(5.004,y,z,.035,1.62,1.52,0x709aaa);}
+ }
+ B(-4.1,2.68,-.23,8.2,.48,.18,0x203044);
+ const unit=.056,step=6*unit,origin=-a.sign.length*step/2;
+ [...a.sign].forEach((ch,i)=>(aptLetters[ch]||[]).forEach((row,j)=>{for(let k=0;k<5;k++)if(row&(16>>k))B(-origin-i*step-k*unit-unit,3.08-j*unit,-.27,unit*.94,unit*.94,.025,0xffe6a5)}));
+}
 function house(X,Z,k,detail){
- const slot=lotAt(X+ox,Z+oz),home=slot===homeSlot,pcHome=slot>=0,wall=home?[0xffecd1,0xe8d3ff,0xd9edf5,0xffe2a5][homePrefs.wall]:[0xffecd1,0xe7d3c3,0xdbe4df,0xf7deb2][k],wood=0x925734,dark=0x35302b,roof=[0xa3452c,0x445363,0x7a4935,0x64564d][k];
+ const slot=lotAt(X+ox,Z+oz),apt=apartmentAt(X+ox,Z+oz),home=apt>=0?apt===activeApt:activeApt<0&&slot===homeSlot,pcHome=slot>=0||apt>=0,wall=home?[0xffecd1,0xe8d3ff,0xd9edf5,0xffe2a5][homePrefs.wall]:[0xffecd1,0xe7d3c3,0xdbe4df,0xf7deb2][k],wood=0x925734,dark=0x35302b,roof=[0xa3452c,0x445363,0x7a4935,0x64564d][k];
  const B=(x,y,z,w,h,d,c,block=false)=>box(X+x,y,Z+z,w,h,d,c,block);
- mapBuildings.push({x:X-5,z:Z,w:10,d:9,home,slot});
+ mapBuildings.push({x:X-5,z:Z,w:10,d:9,home,slot,apt});
  B(-5,.14,0,10,.06,9,0xc28a58);
  B(-5,.2,.2,.2,3,8.6,wall,true);B(4.8,.2,.2,.2,3,8.6,wall,true);B(pcHome?-1.41:-5,.2,8.8,pcHome?6.41:10,3,.2,wall,true);
  B(-5.35,3.2,-.5,10.7,.16,10,0xf6e8d4,true);
+ if(apt>=0){apartmentFacade(B,apartments[apt]);}else{
  for(let i=0;i<2;i++){
  let A=[X-5.45,3.36,Z+(i?9.6:-.6)],D=[X+5.45,A[1],A[2]],M=[X-5.45,5.24,Z+4.5],R=[X+5.45,5.24,Z+4.5];
  quad(A,D,R,M,[0,.94,i?.35:-.35],rgb(roof));
  let g=i?5:-5;
  tri([X+g,3.36,Z-.6],[X+g,3.36,Z+9.6],[X+g,5.24,Z+4.5],[i?1:-1,0,0],rgb(wall));
  }
- B(-5.5,5.21,4.39,11,.12,.22,roof);B(3,3.44,5.5,.69,2,.66,0x97533e);
+ B(-5.5,5.21,4.39,11,.12,.22,roof);B(3,3.44,5.5,.69,2,.66,0x97533e);}
  B(-1,2.57,0,2,.63,.2,wall,true);
  for(let a of [-5,1]){
  B(a,.2,0,4,.76,.2,wall,true);B(a,2.48,0,4,.72,.2,wall,true);
@@ -344,7 +374,7 @@ function roomName(){let h=homeLot();if(p.x+ox>h.x-4.8&&p.x+ox<h.x-1.55&&p.z+oz>=
  for(const b of mapBuildings){
  if(b.w!==10||b.d!==9)continue;
  const x=p.x-b.x-5,z=p.z-b.z;
- if(Math.abs(x)<4.9&&z>.1&&z<8.85)return (b.home?'Home #'+(homeSlot+1)+' · ':b.slot>=0?'House #'+(b.slot+1)+' · ':'')+(z<5.85?'Living room':x<-1.48?'Bedroom':x>1.48?'Bathroom':'Kitchen')
+ if(Math.abs(x)<4.9&&z>.1&&z<8.85)return (b.apt>=0?apartments[b.apt].name+' · ':b.home?homeName()+' · ':b.slot>=0?'House #'+(b.slot+1)+' · ':'')+(z<5.85?'Living room':x<-1.48?'Bedroom':x>1.48?'Bathroom':'Kitchen')
  }
  return ''
 }
@@ -360,11 +390,14 @@ try{
  if(Number.isSafeInteger(data.cash)&&data.cash>=0)cash=data.cash
  if(data.bag?.length===3&&data.bag.every(n=>Number.isSafeInteger(n)&&n>=0))bag=data.bag
  if(Number.isFinite(data.hunger))hunger=Math.max(0,Math.min(100,data.hunger))
+ if(Array.isArray(data.ownedApts))ownedApts=[...new Set(data.ownedApts.filter(i=>Number.isInteger(i)&&apartments[i]))];
+ if(ownedApts.includes(data.activeApt))activeApt=data.activeApt;
+
 
  }
 }catch{}
 function saveLife(){
- try{localStorage.setItem(lifeKey,JSON.stringify({cash,bag,hunger}));localStorage.setItem(moneyKey,String(cash));saved=true}catch{saved=false}
+ try{localStorage.setItem(lifeKey,JSON.stringify({cash,bag,hunger,ownedApts,activeApt}));localStorage.setItem(moneyKey,String(cash));saved=true}catch{saved=false}
 }
 function buyFood(i){
  if(!inside()||!products[i]||cash<products[i][2])return false
@@ -401,35 +434,37 @@ function pedestrianSignal(x,z,t){
  }
 }
 
-const jobs=[
- [13,-9.6,'Start shift · 30 TC','Grocery job'],
- [11.9,-12.4,'Stock apples','Apples'],
- [14.1,-15.2,'Stock milk','Milk'],
- [13,-18.1,'Stock cereal','Cereal']
-]
+const careers=[
+ {name:'Grocery worker',pay:30,route:[[13,-9.6,'Clock in','Grocery store'],[11.9,-12.4,'Stock apples','Apples'],[14.1,-15.2,'Stock milk','Milk'],[13,-18.1,'Stock cereal','Cereal']]},
+ {name:'Food delivery',pay:650,route:[[6.1,-6.4,'Collect food order','Market pickup'],[6.2,16.5,'Deliver lunch','Residential stop'],[6.2,28.5,'Deliver dinner','Residential stop']]},
+ {name:'City maintenance',pay:850,route:[[-6.1,-6.1,'Collect tools','Maintenance depot'],[-6.1,-16.8,'Inspect streetlight','Streetlight'],[-6.1,-28.4,'Clear litter','City sidewalk'],[-16,-6.1,'Log inspection','City office']]},
+ {name:'Parcel courier',pay:1000,route:[[6.1,6.1,'Collect parcels','Courier pickup'],[28.8,6.1,'Deliver parcel','East block'],[46.1,6.1,'Deliver parcel','East district'],[46.1,27.6,'Confirm final delivery','Courier stop']]},
+ {name:'Network technician',pay:1250,route:[[-6.1,-6.1,'Collect service kit','Tech depot'],[-27,-34.9,'Check Skyline connection','Skyline Residences'],[-13,-34.9,'Install Sunset router','Sunset Heights'],[-27,-21.9,'Test Metro network','Metro View']]}
+];
+let selectedJob=0;
+function currentCareer(){return careers[selectedJob]}
 function inside(){return p.x+ox>8.15&&p.x+ox<19.35&&p.z+oz<-8&&p.z+oz>-19.3}
 function destination(){
- let [x,z,label,name]=jobs[shift],dx=x-p.x-ox,dz=z-p.z-oz,d=Math.hypot(dx,dz);
- return {dx,dz,d,label,name,near:inside()&&d<(shift?1.65:1.8)}
+ const career=currentCareer();
+ let [x,z,label,name]=career.route[shift],dx=x-p.x-ox,dz=z-p.z-oz,d=Math.hypot(dx,dz);
+ return {dx,dz,d,label,name,near:!driving&&(selectedJob!==0||inside())&&d<(selectedJob===0?1.8:2.4)}
 }
 function work(){
- if(!playing||!destination().near)return
- auto=false;shift++;
- if(shift===jobs.length){
- cash+=30;shift=0;
- saveLife()
- toast('Shift complete · +30 TC')
- }else toast(shift===1?'Clocked in · Stock 3 shelves':jobs[shift-1][3]+' stocked ✓')
- wasNear=false;city();jobHud()
+ if(!playing||!destination().near)return;
+ auto=false;
+ const career=currentCareer(),task=career.route[shift];shift++;
+ if(shift===career.route.length){cash+=career.pay;shift=0;saveLife();toast('Shift complete · +'+TC_MARK+career.pay.toLocaleString('en-US'))}
+ else toast(task[2]+' ✓ · Follow the next marker');
+ wasNear=false;if(selectedJob===0)city();jobHud()
 }
 function jobHud(){
- let {dx,dz,d,label,name,near}=destination()
+ let {dx,dz,d,label,name,near}=destination(),career=currentCareer();
  if(near&&!wasNear)auto=false;
- wasNear=near
- $('wallet').textContent=cash.toLocaleString('en-US')+' TC'+(saved?'':' · session only')
- $('task').textContent=(shift?(shift-1)+'/3 · ':'')+name+' · '+Math.ceil(d)+' m'
- $('needle').style.transform='rotate('+(Math.atan2(dx,-dz)-p.yaw)+'rad)'
- $('work').hidden=!near;$('work').textContent=label
+ wasNear=near;
+ $('wallet').textContent=TC_MARK+cash.toLocaleString('en-US')+(saved?'':' · session only');
+ $('task').textContent=career.name+' · '+(shift?shift+'/'+career.route.length+' · ':'')+name+' · '+Math.ceil(d)+' m';
+ $('needle').style.transform='rotate('+(Math.atan2(dx,-dz)-p.yaw)+'rad)';
+ $('work').hidden=!near;$('work').textContent=label;
 }
 function market(){
  const B=(x,y,z,w,h,d,c,s=false)=>box(x-ox,y,z-oz,w,h,d,c,s)
@@ -456,12 +491,12 @@ function market(){
  let x=[0,11.05,14.4,11.85][i],z=[0,-13.47,-16.28,-19.23][i]
  function shelf(a,y,b,w,h,d,c,block=false){if(i===3)B(x+b,y,z+a,d,h,w,c,block);else B(x+a,y,z+b,w,h,d,c,block)}
  shelf(0,.18,0,.57,1.73,2.16,ink,true)
- shelf(-.04,1.91,-.04,.65,.17,2.24,shift===i?0xffcd36:green)
+ shelf(-.04,1.91,-.04,.65,.17,2.24,selectedJob===0&&shift===i?0xffcd36:green)
  for(let row=0;row<3;row++){
  let y=.27+.53*row
  shelf(-.08,y,0,.73,.065,2.16,0xe5b572)
  for(let k=0;k<7;k++){
- if(row===1&&shift>0&&shift<=i)continue
+ if(row===1&&selectedJob===0&&shift>0&&shift<=i)continue
  let a=i===2?-.065:.38,b=.05+.3*k,h=[0,.23,.39,.434][i]
  shelf(a,y+.066,b,.26,h,.245,[0,k%2?0xdb352b:0xaf2119,0xf4f8ff,k%2?0xff9436:0xffcf43][i])
  if(i===2)shelf(a-.01,y+.18,b,.28,.12,.245,0x3593de)
@@ -667,7 +702,8 @@ box(x+5,0,z+5,30,.14,30,0xbab7ac);
 let park=rnd()<.16&&!(ox+x===0&&oz+z===-40);
 let reserved=homeBlocks.some(([X,Z])=>X===ox+x&&Z===oz+z);
 let residential=reserved||((Math.abs(ox+x)+Math.abs(oz+z))>40&&rnd()<.21);
-if(residential){for(let k=0;k<4;k++)house(x+13+(k%2)*14,z+9+(k>>1)*13,k,near)}
+if(ox+x===-40&&oz+z===-40){for(let k=0;k<3;k++){const a=apartments[k];house(a.x-ox,a.z-oz,k,true)}}
+else if(residential){for(let k=0;k<4;k++)house(x+13+(k%2)*14,z+9+(k>>1)*13,k,near)}
 else if(park)box(x+8,.14,z+8,24,.09,24,0x638045)
 else for(let k=0;k<4;k++){
 let X=x+8+(k%2)*12.5,Z=z+8+(k>>1)*12.5,H=3.2*(2+Math.floor(rnd()*12)),w=11.5;
@@ -731,7 +767,7 @@ if(p.vy>0&&hit(p.x,p.y,p.z)){p.y=old;p.vy=0}
 vitals(dt,sprint&&Math.hypot(p.x-px,p.z-pz)>.00001);pace+=(Math.hypot(p.x-px,p.z-pz)>0.00001?1-pace:-pace)*Math.min(1,dt*12);if(pace<.001)pace=0;bob+=Math.hypot(p.x-px,p.z-pz)*4.25;updateCityBlocks();
 }
 function resize(){const d=gl?Math.min(devicePixelRatio||1,1.5):Math.min(1,800/innerWidth),w=Math.floor(innerWidth*d),h=Math.floor(innerHeight*d);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;if(gl)gl.viewport(0,0,w,h)}}
-const map=$('map'),ctx=map.getContext('2d');function drawMap(){const S=180,scale=3.15;ctx.clearRect(0,0,S,S);ctx.fillStyle='#14243b';ctx.fillRect(0,0,S,S);ctx.save();ctx.translate(90,90);ctx.scale(scale,scale);ctx.translate(-p.x,-p.z);ctx.fillStyle='#34495b';for(let i=-40;i<=40;i+=40){ctx.fillRect(i-5,-80,10,160);ctx.fillRect(-80,i-5,160,10)}ctx.fillStyle='#8599aa';for(const b of mapBuildings){ctx.fillStyle=b.shop?"#128456":b.home?"#ffce55":"#8599aa";ctx.fillRect(b.x,b.z,b.w,b.d)}const [tx,tz]=jobs[shift];ctx.beginPath();ctx.arc(tx-ox,tz-oz,1.35,0,Math.PI*2);ctx.fillStyle='#afff83';ctx.fill();ctx.restore();
+const map=$('map'),ctx=map.getContext('2d');function drawMap(){const S=180,scale=3.15;ctx.clearRect(0,0,S,S);ctx.fillStyle='#14243b';ctx.fillRect(0,0,S,S);ctx.save();ctx.translate(90,90);ctx.scale(scale,scale);ctx.translate(-p.x,-p.z);ctx.fillStyle='#34495b';for(let i=-40;i<=40;i+=40){ctx.fillRect(i-5,-80,10,160);ctx.fillRect(-80,i-5,160,10)}ctx.fillStyle='#8599aa';for(const b of mapBuildings){ctx.fillStyle=b.shop?"#128456":b.home?"#ffce55":b.apt>=0?"#ac8eff":"#8599aa";ctx.fillRect(b.x,b.z,b.w,b.d)}const [tx,tz]=currentCareer().route[shift];ctx.beginPath();ctx.arc(tx-ox,tz-oz,1.35,0,Math.PI*2);ctx.fillStyle='#afff83';ctx.fill();ctx.restore();
  const hx=homeLot().x-ox-p.x,hz=homeLot().z-oz-p.z,hs=Math.min(scale,70/Math.max(.1,Math.hypot(hx,hz)));
  ctx.save();ctx.translate(90+hx*hs,90+hz*hs);ctx.fillStyle='#ffdc51';ctx.strokeStyle='#14243b';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,2);ctx.lineTo(-12,-12);ctx.arc(0,-17,13,Math.PI*.88,Math.PI*2.12);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='#172537';ctx.beginPath();ctx.moveTo(-9,-17);ctx.lineTo(0,-25);ctx.lineTo(9,-17);ctx.fill();ctx.fillRect(-6,-17,12,7);ctx.restore();
  ctx.save();ctx.translate(90,90);ctx.rotate(p.yaw);ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(0,-9);ctx.lineTo(-5,5);ctx.lineTo(0,2);ctx.lineTo(5,5);ctx.closePath();ctx.fill();ctx.restore()}
@@ -824,7 +860,7 @@ function lifeHud(){
  const s=Math.ceil(stamina),h=Math.floor(hunger)
  $('stam').style.width=s+'%';$('hun').style.width=h+'%'
  $('stext').textContent=s+'%';$('htext').textContent=h+'%'
- $('bagBtn').textContent=inside()?'Shop · '+cash+' TC':'Bag · '+bag.reduce((a,b)=>a+b,0)
+ $('bagBtn').textContent=inside()?'Shop · '+TC_MARK+cash.toLocaleString('en-US'):'Bag · '+bag.reduce((a,b)=>a+b,0)
  let x=grid(p.x),z=grid(p.z),a=Math.min(x,z),b=Math.max(x,z)
  const sig=crossing(trafficTime)
  $('signal').hidden=seated||a>7.6||b<5.2||b>8.45||p.y>1.9
@@ -835,7 +871,7 @@ function lifeHud(){
 function displayBag(msg=''){
  const shop=inside()
  $('storeTitle').textContent=shop?'Twenty Market':'Your bag'
- $('balance').textContent=cash+' TC available  ·  Hunger '+Math.floor(hunger)+'%'
+ $('balance').textContent=TC_MARK+cash.toLocaleString('en-US')+' available  ·  Hunger '+Math.floor(hunger)+'%'
  $('goods').replaceChildren()
  products.forEach(([icon,name,price,amount],i)=>{
  const row=document.createElement('div');row.className='food'
@@ -843,11 +879,11 @@ function displayBag(msg=''){
  function add(label,disabled,fn){
  let button=document.createElement('button');button.textContent=label;button.disabled=disabled;button.onclick=fn;row.append(button)
  }
- if(shop)add('Buy '+price+' TC',cash<price,()=>{if(buyFood(i))displayBag(name+' added to your bag.')})
+ if(shop)add('Buy '+TC_MARK+price,cash<price,()=>{if(buyFood(i))displayBag(name+' added to your bag.')})
  add('Eat',!bag[i]||hunger<.01,()=>{if(eatFood(i))displayBag('Ate '+name.toLowerCase()+'.')})
  $('goods').append(row)
  })
- $('receipt').textContent=msg||(shop?'Stock shelves to earn 30 TC per shift.':'Buy food at the green market across from home.')
+ $('receipt').textContent=msg||(shop?'Stock shelves to earn '+TC_MARK+'30 per shift.':'Buy food at the green market across from home.')
 }
 $('bagBtn').onclick=()=>{
  if(!playing||seated||crash)return
@@ -1299,6 +1335,7 @@ function updateLock(){if(motionSocket?.readyState===1&&fastLink)motionSocket.sen
 function interact(){
  if(seated)return leaveSeat();
  if(driving)return exitCar();
+ if(destination().near)return work();
  if(nearPC())return media();
  if(windowIndex()>=0)return toggleCurtain();
  if(canSit())return sit();
@@ -1370,7 +1407,7 @@ const extraStyle=document.createElement('style');extraStyle.textContent=`
 `;document.head.append(extraStyle);
 const phoneBtn=document.createElement('button');phoneBtn.id='tcPhoneButton';phoneBtn.textContent='📱 Phone';phoneBtn.hidden=true;document.body.append(phoneBtn);
 const interactBtn=document.createElement('button');interactBtn.id='tcInteract';interactBtn.hidden=true;document.body.append(interactBtn);
-const phone=document.createElement('div');phone.id='tcPhone';phone.hidden=true;phone.innerHTML='<section><div style="display:flex;justify-content:space-between;align-items:center"><h2>TwentyPhone</h2><button id="tcClosePhone">Close</button></div><p id="tcPhoneInfo"></p><strong>Home & upgrades</strong><div class="tcRows" id="tcUpgrades"></div><p><strong>World</strong></p><div class="tcRows" id="tcWorldActions"></div><p id="tcPhoneStatus" role="status"></p></section>';document.body.append(phone);
+const phone=document.createElement('div');phone.id='tcPhone';phone.hidden=true;phone.innerHTML='<section><div style="display:flex;justify-content:space-between;align-items:center"><h2>TwentyPhone</h2><button id="tcClosePhone">Close</button></div><p id="tcPhoneInfo"></p><strong>Home & upgrades</strong><div class="tcRows" id="tcUpgrades"></div><p><strong>Real estate</strong></p><div class="tcRows" id="tcApartments"></div><p><strong>Jobs</strong></p><div class="tcRows" id="tcCareers"></div><p><strong>World</strong></p><div class="tcRows" id="tcWorldActions"></div><p id="tcPhoneStatus" role="status"></p></section>';document.body.append(phone);
 const weatherCanvas=document.createElement('canvas');weatherCanvas.id='tcWeather';document.body.append(weatherCanvas);
 const nightShade=document.createElement('div');nightShade.id='tcNight';document.body.append(nightShade);
 const weatherCtx=weatherCanvas.getContext('2d');
@@ -1383,12 +1420,27 @@ function openPhone(){
 }
 function closePhone(){if(!phoneOpen)return;phoneOpen=false;phone.hidden=true;playing=true;keys={}}
 function renderPhone(){
- const h=homeLot();$('tcPhoneInfo').textContent='House #'+(homeSlot+1)+' · '+Math.round(Math.hypot(p.x+ox-h.x,p.z+oz-h.z))+' m from home · '+cash+' TwentyCoins · '+clockString()+' · '+weather;
+ const h=homeLot();$('tcPhoneInfo').textContent=homeName()+' · '+Math.round(Math.hypot(p.x+ox-h.x,p.z+oz-h.z))+' m from home · '+TC_MARK+cash.toLocaleString('en-US')+' · '+clockString()+' · '+weather;
  const up=$('tcUpgrades'),world=$('tcWorldActions');up.replaceChildren();world.replaceChildren();
- for(const [key,title,prices] of upgrades){let n=homePrefs[key];buttonTo(up,title+' '+(n+1)+'/4'+(n<3?' · '+prices[n+1]+' TC':' · MAX'),()=>{
+ const rent=$('tcApartments'),careerList=$('tcCareers');rent.replaceChildren();careerList.replaceChildren();
+ apartments.forEach((a,i)=>{
+  let owned=ownedApts.includes(i);
+  buttonTo(rent,a.name+' · '+(activeApt===i?'Current home':owned?'Move in (owned)':TC_MARK+'10,000'),()=>{
+   if(activeApt===i)return;
+   if(!owned){if(cash<aptPrice)return;if(!confirm('Move into '+a.name+' for 10,000 TwentyCoins?'))return;cash-=aptPrice;ownedApts.push(i);}
+   activeApt=i;saveLife();closePhone();goHome();toast('Welcome to '+a.name);
+  },activeApt===i||(!owned&&cash<aptPrice));
+ });
+ buttonTo(rent,'Return to original house',()=>{activeApt=-1;saveLife();closePhone();goHome();toast('Welcome home')},activeApt<0);
+ careers.forEach((c,i)=>buttonTo(careerList,c.name+' · '+TC_MARK+c.pay.toLocaleString('en-US')+'/shift'+(i===selectedJob?' ✓':''),()=>{
+  if(i===selectedJob)return;if(shift&&!confirm('Cancel the current shift and switch jobs?'))return;
+  selectedJob=i;shift=0;wasNear=false;city();jobHud();closePhone();toast('Follow the job marker: '+c.name);
+ },i===selectedJob));
+
+ for(const [key,title,prices] of upgrades){let n=homePrefs[key];buttonTo(up,title+' '+(n+1)+'/4'+(n<3?' · '+TC_MARK+prices[n+1]:' · MAX'),()=>{
   if(n>=3||cash<prices[n+1])return;cash-=prices[n+1];homePrefs[key]++;saveLife();saveHome();city();renderPhone();phoneMessage(title+' upgraded.')
  },n>=3||cash<prices[n+1])}
- buttonTo(up,homePrefs.car?'Car owned':'Buy city car · 75 TC',()=>{if(cash<75||homePrefs.car)return;cash-=75;homePrefs.car=true;saveLife();saveHome();renderPhone();phoneMessage('Car parked outside your house.')},homePrefs.car||cash<75);
+ buttonTo(up,homePrefs.car?'Car owned':'Buy city car · '+TC_MARK+'75',()=>{if(cash<75||homePrefs.car)return;cash-=75;homePrefs.car=true;saveLife();saveHome();renderPhone();phoneMessage('Car parked outside your house.')},homePrefs.car||cash<75);
  buttonTo(up,homePrefs.locked?'🔒 Private house':'🔓 Visitors allowed',()=>{homePrefs.locked=!homePrefs.locked;saveHome();updateLock();renderPhone();phoneMessage('House permissions updated.')});
  buttonTo(world,'Map · Home route',()=>{closePhone();toast('Follow the yellow home marker on your map')});
  const door=nearDoor();
@@ -1421,5 +1473,5 @@ function extraFrame(now,dt){
    if(weather==='Rain'){c.strokeStyle='#d1eaff88';c.beginPath();c.moveTo(x,y);c.lineTo(x-5,y+19);c.stroke()}else{c.fillStyle='#ffffffbc';c.beginPath();c.arc(x,y,1+i%3,0,Math.PI*2);c.fill()}
   }
  }
- if(now-extraClock>1000){extraClock=now;if(!mainMenu){$('wallet').textContent=cash.toLocaleString('en-US')+' TC'+(saved?'':' · session only')};}
+ if(now-extraClock>1000){extraClock=now;if(!mainMenu){$('wallet').textContent=TC_MARK+cash.toLocaleString('en-US')+(saved?'':' · session only')};}
 }
