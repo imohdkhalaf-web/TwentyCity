@@ -87,6 +87,7 @@ export const server=http.createServer(async(req,res)=>{
  const size=statSync(file).size
  let start=0,end=size-1
  res.setHeader('Content-Type',types[extname(file)])
+ if(extname(file)==='.js'||extname(file)==='.html')res.setHeader('Cache-Control','no-cache, must-revalidate')
  res.setHeader('Accept-Ranges','bytes')
  if(req.headers.range){
   const m=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range)
