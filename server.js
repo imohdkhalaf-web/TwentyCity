@@ -6,6 +6,10 @@ import {extname,resolve} from 'node:path'
 const dir=fileURLToPath(new URL('./public/',import.meta.url))
 const types={'.js':'text/javascript','.html':'text/html','.mp4':'video/mp4','.jpg':'image/jpeg'}
 const files=new Map(readdirSync(dir).filter(f=>types[extname(f)]).map(f=>['/'+f,resolve(dir,f)]))
+function cleanAvatar(a){
+ if(!a||typeof a!=='object'||!['Short','Long','Curly','Bald','Spiky'].includes(a.style))return null;
+ const out={style:a.style};for(const k of ['skin','hair','shirt','pants']){if(!Number.isInteger(a[k])||a[k]<0||a[k]>0xffffff)return null;out[k]=a[k]}return out;
+}
 const MAX_PLAYERS=20
 const rooms=new Map([['public',new Map()]])
 const worldShares=new WeakMap()
@@ -39,7 +43,7 @@ export const server=http.createServer(async(req,res)=>{
   if(req.method!=='POST'||req.headers['content-type']!=='application/json')return send(400)
   let body=''
   for await(const chunk of req){body+=chunk;if(body.length>1024)return send(413)}
-  let {room,token,action,x,y,z,yaw,preferred,locked,knock}=JSON.parse(body)
+  let {room,token,action,x,y,z,yaw,preferred,locked,knock,avatar}=JSON.parse(body)
   if(typeof token!=='string'||!(/^[a-f0-9]{32}$/).test(token)||![x,y,z,yaw].every(v=>Number.isFinite(v)&&Math.abs(v)<1e7))return send(400)
   if(action==='host'){
    if(rooms.size>=256)return send(503)
@@ -73,7 +77,8 @@ export const server=http.createServer(async(req,res)=>{
   }
   Object.assign(member,{x,y,z,yaw,t:now})
   if(typeof locked==='boolean')member.locked=locked
-  return send(200,{room,slot:member.slot,maxPlayers:MAX_PLAYERS,doorbell:member.doorbell,invite:member.invite,players:[...group].filter(([id,p])=>id!==token&&now-p.t<30000).map(([,p])=>({id:p.id,x:p.x,y:p.y,z:p.z,yaw:p.yaw,t:p.t,slot:p.slot,locked:p.locked}))})
+  const appearance=cleanAvatar(avatar);if(appearance)member.avatar=appearance
+  return send(200,{room,slot:member.slot,maxPlayers:MAX_PLAYERS,doorbell:member.doorbell,invite:member.invite,players:[...group].filter(([id,p])=>id!==token&&now-p.t<30000).map(([,p])=>({id:p.id,x:p.x,y:p.y,z:p.z,yaw:p.yaw,t:p.t,slot:p.slot,locked:p.locked,avatar:p.avatar}))})
  }
  if(!['HEAD','GET'].includes(req.method))return send(405)
  if(path==='/health')return send(200,{ok:true,maxPlayers:MAX_PLAYERS,players:[...rooms.values()].reduce((n,r)=>n+r.size,0)})
@@ -124,6 +129,7 @@ hub.on('connection',(socket,request)=>{
    return
   }
   if(group.get(token)?.id!==player.id)return socket.close(1008)
+  if(m?.type==='avatar'){const a=cleanAvatar(m.avatar);if(a)Object.assign(player,{avatar:a,t:now});return}
   if(m?.type==='home'&&typeof m.locked==='boolean'){Object.assign(group.get(token),{locked:m.locked,t:now});return}
   if(!Array.isArray(m)||m.length!==4||!m.every(n=>Number.isFinite(n)&&Math.abs(n)<1e7))return socket.close(1008)
   if(now-last<6)return
@@ -147,7 +153,7 @@ setInterval(()=>{
    if(p.id===c.id||now-p.t>30000)continue
    alive.add(p.id)
    if(full||c.seen.get(p.id)!==p.t){
-    rows.push([p.id,+p.x.toFixed(3),+p.y.toFixed(3),+p.z.toFixed(3),+p.yaw.toFixed(3),p.t,p.slot,p.locked])
+    rows.push([p.id,+p.x.toFixed(3),+p.y.toFixed(3),+p.z.toFixed(3),+p.yaw.toFixed(3),p.t,p.slot,p.locked,p.avatar])
     c.seen.set(p.id,p.t)
    }
   }
