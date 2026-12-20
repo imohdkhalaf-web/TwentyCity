@@ -1,60 +1,107 @@
 'use strict';
-// TwentyCity hotel and avatar editor.
-const tcHotel={x:8,z:-32,w:11.5,levels:5,name:'TwentyCity Grand Hotel'};
-function tcHotelHere(){return p.x+ox>tcHotel.x&&p.x+ox<tcHotel.x+11.5&&p.z+oz>tcHotel.z&&p.z+oz<tcHotel.z+11.5}
-function tcHotelMesh(X,Z){
- const B=(x,y,z,w,h,d,c,solid=false)=>box(X+x,y,Z+z,w,h,d,c,solid);
- const ink=0x253750,wall=0xe5ddcc,gold=0xd4a44e,steel=0x9ba7b2;
- mapBuildings.push({x:X,z:Z,w:11.5,d:11.5,hotel:true});
- for(let i=0;i<tcHotel.levels;i++){
+// TwentyCity hotel district: fixed world lots, not randomly generated homes.
+const tcHotels=[
+ {x:8,z:-32,w:11.5,levels:5,name:'TwentyCity Grand Hotel',sign:'GRAND HOTEL',color:0x243b56},
+ {x:48,z:-32,w:11.5,levels:6,name:'Royal Skyline Hotel',sign:'ROYAL HOTEL',color:0x405963},
+ {x:-32,z:-72,w:11.5,levels:4,name:'Sunset Plaza Hotel',sign:'SUNSET HOTEL',color:0x795648}
+];
+let tcHotelPin=null;
+const tcHotelHere=()=>tcHotels.find(h=>p.x+ox>h.x&&p.x+ox<h.x+h.w&&p.z+oz>h.z&&p.z+oz<h.z+h.w&&p.y<h.levels*3.2);
+const tcHotelBlock=(x,z)=>tcHotels.some(h=>h.x===x+8&&h.z===z+8);
+const tcHotelLetters={F:[31,16,16,30,16,16,16],C:[14,17,16,16,16,17,14],H:[17,17,17,31,17,17,17],G:[14,17,16,23,17,17,14],D:[30,17,17,17,17,17,30],A:[14,17,17,31,17,17,17],Y:[17,17,10,4,4,4,4],1:[4,12,4,4,4,4,14],2:[14,17,1,2,4,8,31],3:[30,1,1,14,1,1,30],4:[2,6,10,18,31,2,2],5:[31,16,16,30,1,1,30],0:[14,17,19,21,25,17,14]};
+function tcHotelText(B,label,cx,y,z,unit,color,reverse=true){
+ const glyphs={...aptLetters,...tcHotelLetters};
+ const left=cx-label.length*unit*3;
+ [...label].forEach((ch,i)=>(glyphs[ch]||[]).forEach((row,j)=>{for(let k=0;k<5;k++)if(row&(16>>k)){
+  const x=left+(i*6+k)*unit;B(reverse?2*cx-x-unit:x,y+(6-j)*unit,z,unit*.92,unit*.92,.025,color)
+ }}));
+}
+function tcHotelMesh(X,Z,h){
+ const B=(x,y,z,w,height,d,c,solid=false)=>box(X+x,y,Z+z,w,height,d,c,solid);
+ const ink=h.color,wall=0xe5ddcc,gold=0xd4a44e,steel=0x9ba7b2,glass=0x78a9c2;
+ mapBuildings.push({x:X,z:Z,w:h.w,d:h.w,hotel:true,name:h.name});
+ for(let i=0;i<h.levels;i++){
   const y=.14+i*3.2;
   B(0,y,0,11.5,.16,11.5,0xd6d0c3,true);
   B(0,y+.16,0,.22,3.04,11.5,wall,true);B(11.28,y+.16,0,.22,3.04,11.5,wall,true);
   B(.22,y+.16,11.28,11.06,3.04,.22,wall,true);
-  if(i===0){B(0,y+.16,0,4.25,3.04,.2,ink,true);B(7.25,y+.16,0,4.25,3.04,.2,ink,true);B(4.25,y+2.66,0,3,.54,.2,ink,true)}
-  else B(.22,y+.16,0,11.06,3.04,.22,ink,true);
-  for(let j=0;j<4;j++)B(.65+j*2.8,y+.85,-.035,1.9,1.45,.05,0x83b5c5);
-  // Elevator cab at the first room, with a wide open doorway.
-  B(.45,y+.16,1.2,3.15,.05,3.6,steel);B(.25,y+.16,1.0,.22,2.7,3.9,ink,true);
-  B(3.6,y+.16,1.0,.18,2.7,3.9,ink,true);B(.45,y+.16,1.0,3.15,2.7,.18,steel,true);
-  B(.45,y+2.52,4.72,3.15,.27,.15,steel,true);B(.45,y+.16,4.72,.48,2.36,.15,steel,true);B(3.12,y+.16,4.72,.48,2.36,.15,steel,true);
-  B(3.72,y+1.16,4.74,.18,.35,.08,ink);B(3.75,y+1.29,4.83,.1,.09,.03,0x5cffaa);
+  if(i===0){
+   B(.22,y+.16,0,4.03,3.04,.2,ink,true);B(7.25,y+.16,0,4.03,3.04,.2,ink,true);
+   B(4.25,y+2.66,0,3,.54,.2,ink,true);
+   B(3.8,2.74,-1.55,3.9,.18,1.55,ink,true);B(3.85,2.62,-1.51,3.8,.09,.1,gold);
+   B(3.85,.14,-1.55,.15,2.60,.15,steel,true);B(7.5,.14,-1.55,.15,2.60,.15,steel,true);
+  }else{
+   B(.22,y+.16,0,11.06,3.04,.22,ink,true);
+   for(let j=0;j<4;j++){
+    B(.65+j*2.8,y+.79,-.048,1.9,1.64,.045,0x172d40);
+    B(.77+j*2.8,y+.91,-.08,1.66,1.40,.032,glass);
+    B(1.57+j*2.8,y+.91,-.105,.06,1.4,.025,0xc9d3d9);
+   }
+  }
+  for(let j=0;j<4;j++){
+   B(-.035,y+.90,.75+j*2.7,.035,1.4,1.65,glass);
+   B(11.5,y+.90,.75+j*2.7,.035,1.4,1.65,glass);
+  }
+  B(-.08,y+3.04,-.09,11.66,.125,.09,gold);
+  // First room: open, labeled elevator cab, identical on each floor.
+  B(.45,y+.161,1.2,3.15,.025,3.5,steel);
+  B(.25,y+.16,1,.22,2.7,3.9,ink,true);B(3.6,y+.16,1,.18,2.7,3.9,ink,true);
+  B(.47,y+.16,1,3.13,2.7,.18,steel,true);
+  B(.47,y+2.52,4.72,3.13,.27,.15,steel,true);
+  B(.47,y+.16,4.72,.48,2.36,.15,steel,true);B(3.12,y+.16,4.72,.48,2.36,.15,steel,true);
+  B(3.72,y+1.16,4.74,.18,.35,.08,ink);B(3.75,y+1.29,4.83,.10,.09,.03,0x5cffaa);
+  tcHotelText(B,'LIFT',2.03,y+2.55,4.875,.03,0xffffff,false);
   if(i===0){
    B(7.4,y+.16,6.4,3.25,.96,.65,0x69452e,true);B(7.3,y+1.12,6.25,3.45,.12,.95,gold,true);
+   tcHotelText(B,'RECEPTION',9.02,y+.60,6.25,.037,0xffffff);
    B(9.5,y+1.24,6.45,.55,.25,.32,ink);B(9.52,y+1.49,6.47,.51,.29,.08,0x324859);
    walker(X+8.75,Z+7.75,1,-1,0,1,y+.16,{skin:0xb77e54,shirt:0x263b52,pants:0x252a36,hair:0x3c2923,style:'Short'});
-   B(4.5,y+.16,8.85,2.7,.42,1.2,0x54757b,true);B(4.5,y+.58,9.75,2.7,.57,.3,0x54757b,true);
+   B(4.5,y+.16,9.3,2.7,.42,1.2,0x54757b,true);B(4.5,y+.58,10.25,2.7,.57,.3,0x54757b,true);
    B(4.6,y+.161,1.1,2.25,.025,5.4,0x9a464b);
   }else{
-   // Open guest rooms with beds and tables, plus elevator access.
-   B(5.75,y+.16,5.1,.16,2.8,6.18,wall,true);
-   for(const x of [1.1,7.1]){
-    B(x,y+.16,8.1,2.2,.42,2.5,0x775340,true);B(x,y+.58,8.13,2.2,.25,2.46,0xf1e6d7);B(x,y+.83,8.13,2.2,.09,1.78,0x446a83);B(x+.2,y+.83,10,1.8,.12,.45,0xffffff);B(x+2.4,y+.16,9.8,.65,.67,.8,0x8c6f4f,true);
+   // Corridor in front of separate, numbered guest rooms.
+   B(5.70,y+.16,6.3,.18,2.8,4.98,wall,true);
+   for(const [j,x] of [1.1,7.1].entries()){
+    const left=j?5.88:.22,right=j?11.28:5.70,door=x+.95;
+    B(left,y+.16,6.3,door-left,2.8,.18,wall,true);
+    B(door+1.35,y+.16,6.3,right-door-1.35,2.8,.18,wall,true);
+    B(door,y+2.4,6.3,1.35,.56,.18,wall,true);
+    B(door-.12,y+2.45,6.24,1.59,.40,.05,ink);
+    tcHotelText(B,String(i*100+j+1),door+.675,y+2.52,6.20,.04,0xffffff);
+    B(x,y+.16,8.1,2.2,.42,2.5,0x775340,true);B(x,y+.58,8.13,2.2,.25,2.46,0xf1e6d7);
+    B(x,y+.83,8.13,2.2,.09,1.78,0x446a83);B(x+.2,y+.83,10,1.8,.12,.45,0xffffff);
+    B(x+2.4,y+.16,9.8,.65,.67,.8,0x8c6f4f,true);
    }
   }
   B(4.6,y+2.88,5.3,2.4,.06,.6,0xffe2a1);
  }
- B(0,.14+tcHotel.levels*3.2,0,11.5,.24,11.5,ink,true);
- B(3.8,2.95,-.14,3.9,.48,.18,ink);
- const letters={H:[17,17,17,31,17,17,17],O:[14,17,17,17,17,17,14],T:[31,4,4,4,4,4,4],E:[31,16,16,30,16,16,31],L:[16,16,16,16,16,16,31]};
- [...'HOTEL'].forEach((ch,j)=>letters[ch].forEach((row,k)=>{for(let n=0;n<5;n++)if(row&(1<<(4-n)))B(4.83+j*.4+n*.055,3.02+(6-k)*.055,-.175,.055,.055,.03,gold)}));
+ B(-.18,.14+h.levels*3.2,-.18,11.86,.24,11.86,ink,true);
+ B(1.2,.38+h.levels*3.2,1.2,9.1,.8,9.1,ink);
+ B(.4,3.25,-.16,10.7,.82,.14,ink);tcHotelText(B,h.sign,5.75,3.39,-.19,.075,gold);
 }
 function tcHotelAction(){
- if(!tcHotelHere())return '';
- const x=p.x+ox-tcHotel.x,z=p.z+oz-tcHotel.z;
+ const h=tcHotelHere();if(!h)return '';
+ const x=p.x+ox-h.x,z=p.z+oz-h.z;
  if(x>.39&&x<4.35&&z>.55&&z<5.65)return 'Elevator';
  if(p.y<1&&x>6.7&&z>4.65&&z<8.6)return 'Talk to receptionist';
  return '';
 }
 function tcUseHotel(){
- const action=tcHotelAction();
- if(action==='Talk to receptionist'){tcAudio.play('bell');toast('Reception: Welcome to TwentyCity Grand Hotel! Take the elevator to floors 1–4.');return true}
+ const h=tcHotelHere(),action=tcHotelAction();
+ if(action==='Talk to receptionist'){tcAudio.play('bell');toast('Reception: Welcome to '+h.name+'! Guest rooms are on floors 1–'+(h.levels-1)+'.');return true}
  if(action!=='Elevator')return false;
- tcLiftPanel.hidden=false;keys={};joy={x:0,y:0};auto=false;clearPace();playing=false;tcAudio.play('bell');return true
+ tcOpenLift(h);return true;
 }
-function tcChooseFloor(i){
- if(!tcHotelHere())return;
- p.x=tcHotel.x+2-ox;p.z=tcHotel.z+3-oz;p.y=.30+i*3.2;p.vy=0;p.ground=true;tcLiftPanel.hidden=true;playing=true;tcAudio.play('lift');toast(i?'Hotel · Floor '+i:'Hotel lobby');
+function tcOpenLift(h){
+ tcLiftPanel.querySelector('h2').textContent=h.name+' elevator';
+ const floors=tcLiftPanel.querySelector('.tcLiftFloors');floors.replaceChildren();
+ for(let i=0;i<h.levels;i++){const b=document.createElement('button');b.textContent=i?'Floor '+i:'G · Reception';b.onclick=()=>tcChooseFloor(h,i);floors.append(b)}
+ tcLiftPanel.hidden=false;keys={};joy={x:0,y:0};auto=false;clearPace();playing=false;
+ if(document.pointerLockElement)document.exitPointerLock?.();tcAudio.play('bell');
+}
+function tcChooseFloor(h,i){
+ if(tcHotelHere()!==h||!Number.isInteger(i)||i<0||i>=h.levels){tcCloseLift();return}
+ p.x=h.x+2-ox;p.z=h.z+3-oz;p.y=.30+i*3.2;p.vy=0;p.ground=true;tcLiftPanel.hidden=true;playing=true;tcAudio.play('lift');toast(i?h.name+' · Floor '+i:h.name+' · Lobby');
 }
 
 const TC_MARK='';
@@ -428,7 +475,7 @@ function sit(){
 }
 function lens(){return seated?Math.min(6.05,4.27*innerWidth/innerHeight):1.28}
 
-function roomName(){if(tcHotelHere())return tcHotel.name+' · '+(p.y<3?'Lobby':'Floor '+Math.floor(p.y/3.2));let h=homeLot();if(p.x+ox>h.x-4.8&&p.x+ox<h.x-1.55&&p.z+oz>=h.z+8.8&&p.z+oz<h.z+11.96)return 'Home · Gaming room';if(inside())return 'Grocery store';
+function roomName(){const hotel=tcHotelHere();if(hotel){const n=Math.floor(p.y/3.2),x=p.x+ox-hotel.x,z=p.z+oz-hotel.z;return hotel.name+' · '+(!n?'Lobby':z>6.5?'Room '+(n*100+(x<5.75?1:2)):'Floor '+n+' corridor')};let h=homeLot();if(p.x+ox>h.x-4.8&&p.x+ox<h.x-1.55&&p.z+oz>=h.z+8.8&&p.z+oz<h.z+11.96)return 'Home · Gaming room';if(inside())return 'Grocery store';
  for(const b of mapBuildings){
  if(b.w!==10||b.d!==9)continue;
  const x=p.x-b.x-5,z=p.z-b.z;
@@ -756,16 +803,17 @@ for(let i=-3;i<3;i++)for(let j=-3;j<3;j++){
 let x=i*40,z=j*40,near=Math.abs(x+20)<55&&Math.abs(z+20)<55;
 seed=1+Math.abs(((ox+x+13219)*73856093^(oz+z+9127)*19349663)%2147483646)
 box(x+5,0,z+5,30,.14,30,0xbab7ac);
-let park=rnd()<.16&&!(ox+x===0&&oz+z===-40);
+const hotelBlock=tcHotelBlock(ox+x,oz+z);
+let park=rnd()<.16&&!(ox+x===0&&oz+z===-40)&&!hotelBlock;
 let reserved=homeBlocks.some(([X,Z])=>X===ox+x&&Z===oz+z);
-let residential=reserved||((Math.abs(ox+x)+Math.abs(oz+z))>40&&rnd()<.21);
+let residential=!hotelBlock&&(reserved||((Math.abs(ox+x)+Math.abs(oz+z))>40&&rnd()<.21));
 if(ox+x===-40&&oz+z===-40){for(let k=0;k<3;k++){const a=apartments[k];house(a.x-ox,a.z-oz,k,true)}}
 else if(residential){for(let k=0;k<4;k++)house(x+13+(k%2)*14,z+9+(k>>1)*13,k,near)}
 else if(park)box(x+8,.14,z+8,24,.09,24,0x638045)
 else for(let k=0;k<4;k++){
 let X=x+8+(k%2)*12.5,Z=z+8+(k>>1)*12.5,H=3.2*(2+Math.floor(rnd()*12)),w=11.5;
 if(ox+X===8&&oz+Z===-19.5){market();continue}
-if(ox+X===tcHotel.x&&oz+Z===tcHotel.z){tcHotelMesh(X,Z);continue}
+const hotel=tcHotels.find(h=>h.x===ox+X&&h.z===oz+Z);if(hotel){tcHotelMesh(X,Z,hotel);continue}
 box(X,.14,Z,w,H,w,[0x456b87,0xb79a82,0x7997a0,0xc6bca9][Math.floor(rnd()*4)],true);
 mapBuildings.push({x:X,z:Z,w,d:w});
 box(X+2,H+.14,Z+2,6,1.45,5,0x75818a)
@@ -828,6 +876,7 @@ function resize(){const d=gl?Math.min(devicePixelRatio||1,1.5):Math.min(1,800/in
 const map=$('map'),ctx=map.getContext('2d');function drawMap(){const S=180,scale=3.15;ctx.clearRect(0,0,S,S);ctx.fillStyle='#14243b';ctx.fillRect(0,0,S,S);ctx.save();ctx.translate(90,90);ctx.scale(scale,scale);ctx.translate(-p.x,-p.z);ctx.fillStyle='#34495b';for(let i=-40;i<=40;i+=40){ctx.fillRect(i-5,-80,10,160);ctx.fillRect(-80,i-5,160,10)}ctx.fillStyle='#8599aa';for(const b of mapBuildings){ctx.fillStyle=b.hotel?"#e7b550":b.shop?"#128456":b.home?"#ffce55":b.apt>=0?"#ac8eff":"#8599aa";ctx.fillRect(b.x,b.z,b.w,b.d)}const [tx,tz]=currentCareer().route[shift];ctx.beginPath();ctx.arc(tx-ox,tz-oz,1.35,0,Math.PI*2);ctx.fillStyle='#afff83';ctx.fill();ctx.restore();
  const hx=homeLot().x-ox-p.x,hz=homeLot().z-oz-p.z,hs=Math.min(scale,70/Math.max(.1,Math.hypot(hx,hz)));
  ctx.save();ctx.translate(90+hx*hs,90+hz*hs);ctx.fillStyle='#ffdc51';ctx.strokeStyle='#14243b';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,2);ctx.lineTo(-12,-12);ctx.arc(0,-17,13,Math.PI*.88,Math.PI*2.12);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='#172537';ctx.beginPath();ctx.moveTo(-9,-17);ctx.lineTo(0,-25);ctx.lineTo(9,-17);ctx.fill();ctx.fillRect(-6,-17,12,7);ctx.restore();
+ if(tcHotelPin){const dx=tcHotelPin.x+5.75-ox-p.x,dz=tcHotelPin.z-1-oz-p.z,hs=Math.min(scale,70/Math.max(.1,Math.hypot(dx,dz)));ctx.save();ctx.translate(90+dx*hs,90+dz*hs);ctx.fillStyle='#ec71ae';ctx.beginPath();ctx.arc(0,0,9,0,Math.PI*2);ctx.fill();ctx.fillStyle='#25182c';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText('H',0,4);ctx.restore()}
  ctx.save();ctx.translate(90,90);ctx.rotate(p.yaw);ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(0,-9);ctx.lineTo(-5,5);ctx.lineTo(0,2);ctx.lineTo(5,5);ctx.closePath();ctx.fill();ctx.restore()}
 const mask=new Uint8Array(192*192),bodyTexture=gl?gl.createTexture():null
 let lastPose=''
@@ -1447,8 +1496,9 @@ function drawPersonalCar(){
  car(x,z,Math.abs(Math.cos(c.yaw))>Math.abs(Math.sin(c.yaw)),Math.cos(c.yaw)>0?-1:1,2)
 }
 function tryLift(){
+ if(tcHotelHere()){if(!tcUseHotel())toast('Walk inside the hotel elevator first');return}
  if(liftReturn){p={...liftReturn};liftReturn=null;updateCityBlocks();toast('Ground floor');return}
- let b=mapBuildings.find(b=>b.w===11.5&&b.d===11.5&&!b.shop&&p.x>b.x-4&&p.x<b.x+b.w+4&&p.z>b.z-4&&p.z<b.z+b.d+4);
+ let b=mapBuildings.find(b=>b.w===11.5&&b.d===11.5&&!b.shop&&!b.hotel&&p.x>b.x-4&&p.x<b.x+b.w+4&&p.z>b.z-4&&p.z<b.z+b.d+4);
  if(!b)return toast('Walk beside a city tower first');
  let top=solid.filter(s=>s.x===b.x&&s.z===b.z).sort((a,b)=>b.h-a.h)[0];
  if(!top)return toast('Elevator unavailable');
@@ -1502,6 +1552,7 @@ function renderPhone(){
  buttonTo(up,homePrefs.car?'Car owned':'Buy city car · '+TC_MARK+'75',()=>{if(cash<75||homePrefs.car)return;cash-=75;homePrefs.car=true;saveLife();saveHome();renderPhone();phoneMessage('Car parked outside your house.')},homePrefs.car||cash<75);
  buttonTo(up,homePrefs.locked?'🔒 Private house':'🔓 Visitors allowed',()=>{homePrefs.locked=!homePrefs.locked;saveHome();updateLock();renderPhone();phoneMessage('House permissions updated.')});
  buttonTo(world,'Map · Home route',()=>{closePhone();toast('Follow the yellow home marker on your map')});
+ for(const h of tcHotels)buttonTo(world,'Map · '+h.name,()=>{tcHotelPin=h;closePhone();toast('Follow the pink H marker to '+h.name)});
  const door=nearDoor();
  buttonTo(world,'Ring doorbell',async()=>{if(!door||door.slot<0||door.slot===homeSlot||!roomKey)return phoneMessage('Stand near another occupied house.');try{const r=await sendRoom(roomKey,'knock',{knock:door.slot});phoneMessage(r.ok?'Doorbell rang.':'No one home or please wait.')}catch{phoneMessage('Connection unavailable.')}},!door||door.slot<0||door.slot===homeSlot||!roomKey);
  buttonTo(world,'Invite players to ToBlox',async()=>{if(!roomKey)return;try{const r=await sendRoom(roomKey,'invite');phoneMessage(r.ok?'Invitation sent to this server.':'Wait before inviting again.')}catch{phoneMessage('Connection unavailable.')}},!roomKey);
@@ -1604,7 +1655,7 @@ function tcCloseAvatar(){tcSaveAvatar();tcSyncAvatar();tcAvatarPanel.hidden=true
 $('tcAvatarDone').onclick=tcCloseAvatar;
 $('tcAvatarReset').onclick=()=>{tcAvatar={...tcDefaults};for(const k of Object.keys(tcAvatarInputs))tcAvatarInputs[k].value=tcColorHex(tcAvatar[k]);tcHairSelect.value=tcAvatar.style;$('tcThirdView').checked=tcAvatar.third;tcSaveAvatar();tcPaintAvatar()};
 const tcLiftPanel=document.createElement('div');tcLiftPanel.id='tcLiftPanel';tcLiftPanel.hidden=true;tcLiftPanel.innerHTML='<section class="tcUpdateCard"><h2>Grand Hotel elevator</h2><p>Select your floor.</p><div class="tcLiftFloors"></div><button id="tcLiftBack">Back</button></section>';document.body.append(tcLiftPanel);
-for(let i=0;i<tcHotel.levels;i++){const b=document.createElement('button');b.textContent=i?'Floor '+i:'G · Reception';b.onclick=()=>tcChooseFloor(i);tcLiftPanel.querySelector('.tcLiftFloors').append(b)}
+
 function tcCloseLift(){tcLiftPanel.hidden=true;playing=true}
 $('tcLiftBack').onclick=tcCloseLift;
 window.addEventListener('keydown',e=>{if(e.code!=='Escape')return;if(!tcAvatarPanel.hidden){e.stopImmediatePropagation();tcCloseAvatar()}else if(!tcLiftPanel.hidden){e.stopImmediatePropagation();tcCloseLift()}},true);
