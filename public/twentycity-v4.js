@@ -486,14 +486,20 @@ function roomName(){const hotel=tcHotelHere();if(hotel){const n=Math.floor(p.y/3
 const moneyKey='twentycity.wallet.v1'
 let cash=0,shift=0,saved=true,wasNear=false
 try{let value=Number(localStorage.getItem(moneyKey));if(Number.isSafeInteger(value)&&value>=0)cash=value}catch{saved=false}
-let stamina=100,hunger=15,tired=false,bag=[0,0,0],saveClock=0
-const products=[['🍎','Apple',3,20],['🥪','Sandwich',7,50],['🍱','Lunch box',12,85]]
+let stamina=100,hunger=15,tired=false,bag,saveClock=0
+const products=[['🍎','Apple',3,20],['🥪','Sandwich',7,50],['🍱','Lunch box',12,85],
+ ['💧','Water',3,25,true],['🧃','Orange juice',6,50,true],['🥤','Berry smoothie',10,100,true]]
+bag=products.map(()=>0)
+let showDrinks=false
 const lifeKey='twentycity.life.1'
 try{
  const data=JSON.parse(localStorage.getItem(lifeKey))
  if(data){
  if(Number.isSafeInteger(data.cash)&&data.cash>=0)cash=data.cash
- if(data.bag?.length===3&&data.bag.every(n=>Number.isSafeInteger(n)&&n>=0))bag=data.bag
+ if(Array.isArray(data.bag))bag=bag.map((_,i)=>{
+  const n=data.bag[i]
+  return Number.isSafeInteger(n)&&n>=0?n:0
+ })
  if(Number.isFinite(data.hunger))hunger=Math.max(0,Math.min(100,data.hunger))
  if(Array.isArray(data.ownedApts))ownedApts=[...new Set(data.ownedApts.filter(i=>Number.isInteger(i)&&apartments[i]))];
  if(ownedApts.includes(data.activeApt))activeApt=data.activeApt;
@@ -504,13 +510,21 @@ try{
 function saveLife(){
  try{localStorage.setItem(lifeKey,JSON.stringify({cash,bag,hunger,ownedApts,activeApt}));localStorage.setItem(moneyKey,String(cash));saved=true}catch{saved=false}
 }
-function buyFood(i){
+function buyProduct(i){
  if(!inside()||!products[i]||cash<products[i][2])return false
  cash-=products[i][2];bag[i]++;saveLife();return true
 }
 function eatFood(i){
- if(!bag[i]||hunger<.01)return false
+ if(products[i]?.[4]||!bag[i]||hunger<.01)return false
  hunger=Math.max(0,hunger-products[i][3]);bag[i]--;saveLife();return true
+}
+function drinkItem(i){
+ if(!products[i]?.[4]||!bag[i]||stamina>=100)return false
+ stamina=Math.min(100,stamina+products[i][3])
+ if(stamina>=25)tired=false
+ bag[i]--
+ saveLife()
+ return true
 }
 function vitals(dt,sprinting){
  hunger=Math.min(100,hunger+dt*(sprinting?.39:.145))
@@ -978,19 +992,40 @@ function lifeHud(){
 function displayBag(msg=''){
  const shop=inside()
  $('storeTitle').textContent=shop?'Twenty Market':'Your bag'
- $('balance').textContent=TC_MARK+cash.toLocaleString('en-US')+' available  ·  Hunger '+Math.floor(hunger)+'%'
+ $('balance').textContent=TC_MARK+cash.toLocaleString('en-US')+'  ·  '+(showDrinks?'Stamina '+Math.floor(stamina):'Hunger '+Math.floor(hunger))+'%'
+ let tabs=$('tcProductTabs')
+ if(!tabs){
+  tabs=document.createElement('div')
+  tabs.id='tcProductTabs'
+  tabs.style.cssText='display:flex;gap:8px;margin:8px 0'
+  $('goods').before(tabs)
+ }
+ tabs.replaceChildren()
+ for(const drinks of [false,true]){
+  const b=document.createElement('button')
+  b.textContent=drinks?'Drinks':'Food'
+  b.setAttribute('aria-pressed',String(drinks===showDrinks))
+  b.style.cssText='flex:1;min-height:40px;border-radius:12px;font-weight:700;'+
+    (drinks===showDrinks?'background:#8ce6ff;color:#092039':'background:#203751;color:white')
+  b.onclick=()=>{showDrinks=drinks;displayBag()}
+  tabs.append(b)
+ }
  $('goods').replaceChildren()
- products.forEach(([icon,name,price,amount],i)=>{
+ products.forEach(([icon,name,price,amount,drink=false],i)=>{
+ if(drink!==showDrinks)return
  const row=document.createElement('div');row.className='food'
- row.innerHTML='<div>'+icon+' '+name+' × '+bag[i]+'<small>−'+amount+'% hunger</small></div>'
+ row.innerHTML='<div>'+icon+' '+name+' × '+bag[i]+'<small>'+(drink?'+'+amount+'% stamina':'−'+amount+'% hunger')+'</small></div>'
  function add(label,disabled,fn){
  let button=document.createElement('button');button.textContent=label;button.disabled=disabled;button.onclick=fn;row.append(button)
  }
- if(shop)add('Buy '+TC_MARK+price,cash<price,()=>{if(buyFood(i))displayBag(name+' added to your bag.')})
- add('Eat',!bag[i]||hunger<.01,()=>{if(eatFood(i))displayBag('Ate '+name.toLowerCase()+'.')})
+ if(shop)add('Buy '+TC_MARK+price,cash<price,()=>{if(buyProduct(i))displayBag(name+' added to your bag.')})
+ if(drink)add('Drink',!bag[i]||stamina>=100,()=>{
+  if(drinkItem(i)){lifeHud();displayBag(name+' · Stamina '+Math.floor(stamina)+'%')}
+ })
+ else add('Eat',!bag[i]||hunger<.01,()=>{if(eatFood(i))displayBag('Ate '+name.toLowerCase()+'.')})
  $('goods').append(row)
  })
- $('receipt').textContent=msg||(shop?'Stock shelves to earn '+TC_MARK+'30 per shift.':'Buy food at the green market across from home.')
+ $('receipt').textContent=msg||(showDrinks&&stamina>=100?'Stamina full. Save your drinks for later.':shop?'Stock shelves to earn '+TC_MARK+'30 per shift.':'Buy food and drinks at the green market across from home.')
 }
 $('bagBtn').onclick=()=>{
  if(!playing||seated||crash)return
