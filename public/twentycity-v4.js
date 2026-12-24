@@ -258,7 +258,7 @@ function goHome(){leaveSeat();driving=false;liftReturn=null;let h=homeLot();ox=M
 
 const doors=[],doorStates=new Map()
 function addDoor(x,z,home){
- const id=(x+ox)+','+(z+oz),state=doorStates.get(id)||{angle:1,goal:1}
+ const id=(x+ox)+','+(z+oz),goal=closedDoors.has(id)?0:1,state=doorStates.get(id)||{angle:goal,goal}
  doors.push({x,z,home,id,state,slot:lotAt(x+ox,z+oz)})
 }
 function nearDoor(){return doors.find(d=>Math.hypot(d.x-p.x,d.z-p.z)<3.25&&p.y<2.4)}
@@ -266,12 +266,41 @@ function touchesDoor(d,x,z,a){
  let u=d.x+.98-x,v=d.z+.065-z,c=Math.cos(a*Math.PI/2),s=Math.sin(a*Math.PI/2)
  return Math.hypot(u*s-v*c,Math.max(0,-u*c-v*s,u*c+v*s-1.96))<.345
 }
+let doorRev=-1,closedDoors=new Set(),doorBusy=false
+function applyDoors(snapshot,reset=false){
+ if(!snapshot||(!reset&&snapshot.rev<=doorRev))return
+ const instant=reset||doorRev<0
+ doorRev=snapshot.rev
+ closedDoors=new Set(snapshot.closed)
+ doorStates.clear()
+ for(const d of doors){
+  const goal=closedDoors.has(d.id)?0:1
+  if(instant)d.state.angle=goal
+  else if(goal!==d.state.goal&&Math.hypot(d.x-p.x,d.z-p.z)<18)tcAudio.play('door',d.x,d.z)
+  d.state.goal=goal
+  doorStates.set(d.id,d.state)
+ }
+}
+async function requestDoor(d,goal){
+ if(doorBusy)return
+ const epoch=roomEpoch
+ doorBusy=true
+ try{
+  const response=await sendRoom(roomKey,'door',{doorId:d.id,goal})
+  const data=await response.json()
+  if(epoch!==roomEpoch)return
+  applyDoors(data.doors)
+  if(!response.ok||!data.doors)toast(data.error||'Door sync unavailable')
+ }catch{if(epoch===roomEpoch)toast('Door connection interrupted')}
+ finally{if(epoch===roomEpoch)doorBusy=false}
+}
 function useDoor(){
  let d=nearDoor();if(!playing||!d)return
  if(lotLocked(d.slot)){toast('Private home · Ring the doorbell');return}
  auto=false
  let st=d.state,goal=1-st.goal
  for(let i=0;i<=40;i++)if(touchesDoor(d,p.x,p.z,st.angle+(goal-st.angle)*i/40)){toast('Step back from the door');return}
+ if(roomKey)return requestDoor(d,goal)
  st.goal=goal;doorStates.set(d.id,st);tcAudio.play('door',d.x,d.z)
 }
 function moveDoors(dt){
@@ -279,7 +308,7 @@ function moveDoors(dt){
  let st=d.state,delta=st.goal-st.angle
  if(!delta)continue
  let a=st.angle+Math.sign(delta)*Math.min(Math.abs(delta),dt*1.85)
- if(touchesDoor(d,p.x,p.z,a)){st.goal=1-st.goal;auto=false;continue}
+ if(!roomKey&&p.y<2.48&&touchesDoor(d,p.x,p.z,a)){st.goal=1-st.goal;auto=false;continue}
  st.angle=a
  }
 }
@@ -367,10 +396,10 @@ function house(X,Z,k,detail){
  if(!home)for(let j of [.35,3.23])B(a+j,.66,.23,.42,1.96,.105,0x387577);
  B(a+.26,2.64,home?.44:.26,3.5,.045,.05,wood)
  }}
+ addDoor(X,Z,home);
  if(!detail)return;
  B(-1.15,2.5,-.07,2.3,.13,.37,wood);
  for(let a of [-1.12,.99])B(a,.2,-.07,.13,2.3,.37,wood);
- addDoor(X,Z,home);
  B(-.93,.143,-3.95,1.86,.022,3.95,0xe3d6c0);
  for(let a of [-4.65,1.6])B(a,.14,-1.13,3.05,.66,.72,0x487348,true)
  // Three separate rear rooms, each opening directly into the lounge.
@@ -878,9 +907,16 @@ function updateCityBlocks(){let a=Math.abs(p.x)>24?Math.sign(p.x)*40:0,b=Math.ab
 
 let toastTimer;function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1400)}
 function jump(){if(playing&&!seated&&p.ground){p.vy=7.25;p.ground=false}}
-function hit(x,y,z){if(y<2.48&&doors.some(d=>lotLocked(d.slot)&&Math.abs(x-d.x)<1.25&&Math.abs(z-d.z)<.38))return true;if(y<2.48&&doors.some(d=>Math.abs(x-d.x)<2&&Math.abs(z-d.z)<3&&touchesDoor(d,x,z,d.state.angle)))return true;if(Math.abs(x+ox)>10000||Math.abs(z+oz)>10000)return true;return solid.some(b=>x+.27>b.x&&x-.27<b.x+b.w&&z+.27>b.z&&z-.27<b.z+b.d&&y+1.65>b.y+.01&&y<b.y+b.h-.035)}
+function doorCollision(d,x,z){
+ const {angle,goal}=d.state
+ if(!roomKey||angle===goal)return touchesDoor(d,x,z,angle)
+ // Keep the remaining swing path clear while a shared door moves.
+ const closest=Math.atan2(d.z+.065-z,d.x+.98-x)*2/Math.PI
+ return touchesDoor(d,x,z,Math.max(Math.min(angle,goal),Math.min(Math.max(angle,goal),closest)))
+}
+function hit(x,y,z){if(y<2.48&&doors.some(d=>lotLocked(d.slot)&&Math.abs(x-d.x)<1.25&&Math.abs(z-d.z)<.38))return true;if(y<2.48&&doors.some(d=>Math.abs(x-d.x)<2&&Math.abs(z-d.z)<3&&doorCollision(d,x,z)))return true;if(Math.abs(x+ox)>10000||Math.abs(z+oz)>10000)return true;return solid.some(b=>x+.27>b.x&&x-.27<b.x+b.w&&z+.27>b.z&&z-.27<b.z+b.d&&y+1.65>b.y+.01&&y<b.y+b.h-.035)}
 function floor(x,z,y){let f=Math.min(grid(x),grid(z))>5?.14:0;for(const b of solid)if(x+.23>b.x&&x-.23<b.x+b.w&&z+.23>b.z&&z-.23<b.z+b.d&&b.y+b.h<=y+.06)f=Math.max(f,b.y+b.h);return f}
-function tick(dt){if(seated){vitals(dt,false);return}if(driving){driveTick(dt);return}moveDoors(dt);let px=p.x,pz=p.z;let mx=joy.x+padMove.x+(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),mz=(auto&&!joy.y&&!padMove.y?1:-joy.y)-padMove.y+(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);const l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}const sprint=!tired&&(run||padPace||keys.KeyF||keys.ShiftLeft||keys.ShiftRight),speed=sprint?(run===2||padPace===2||keys.KeyF||((keys.ControlLeft||keys.ControlRight)&&(keys.ShiftLeft||keys.ShiftRight))?5.4:3.2):1.9, dx=(Math.cos(p.yaw)*mx+Math.sin(p.yaw)*mz)*speed*dt,dz=(Math.sin(p.yaw)*mx-Math.cos(p.yaw)*mz)*speed*dt;
+function tick(dt){moveDoors(dt);if(seated){vitals(dt,false);return}if(driving){driveTick(dt);return}let px=p.x,pz=p.z;let mx=joy.x+padMove.x+(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),mz=(auto&&!joy.y&&!padMove.y?1:-joy.y)-padMove.y+(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);const l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}const sprint=!tired&&(run||padPace||keys.KeyF||keys.ShiftLeft||keys.ShiftRight),speed=sprint?(run===2||padPace===2||keys.KeyF||((keys.ControlLeft||keys.ControlRight)&&(keys.ShiftLeft||keys.ShiftRight))?5.4:3.2):1.9, dx=(Math.cos(p.yaw)*mx+Math.sin(p.yaw)*mz)*speed*dt,dz=(Math.sin(p.yaw)*mx-Math.cos(p.yaw)*mz)*speed*dt;
 if(!hit(p.x+dx,p.y,p.z))p.x+=dx;if(!hit(p.x,p.y,p.z+dz))p.z+=dz;
 let old=p.y;p.vy-=18*dt;p.y+=p.vy*dt;const ground=floor(p.x,p.z,old);if(p.vy<=0&&p.y<=ground){p.y=ground;p.vy=0;p.ground=true}else p.ground=false;
 if(p.vy>0&&hit(p.x,p.y,p.z)){p.y=old;p.vy=0}
@@ -1355,11 +1391,12 @@ function openMotion(epoch){
   lastPacket=performance.now()
   const msg=JSON.parse(e.data)
   if(msg.ready){
+   applyDoors(msg.doors)
    if(Number.isInteger(msg.slot)&&msg.slot!==homeSlot){homeSlot=msg.slot;saveHome();goHome()}
    fastLink=true;nextPush=lastPush=0;lastPoseSent='';period=1000/60
    pushMotion(lastPacket);return
   }
-  const [rows,gone,bell,invite]=msg;showBell(bell);showInvite(invite)
+  const [rows,gone,bell,invite,changes]=msg;applyDoors(changes);showBell(bell);showInvite(invite)
   for(const id of gone)roster.delete(id)
   for(const [id,x,y,z,yaw,t,slot,locked,avatar] of rows)roster.set(id,{id,x,y,z,yaw,t,slot,locked,avatar})
   syncPeers({players:[...roster.values()]})
@@ -1377,6 +1414,7 @@ function pushMotion(now){
  lastPush=now;lastPoseSent=pose;motionSocket.send(pose)
 }
 function leaveRoom(){
+ if(roomKey){doorBusy=false;applyDoors({rev:-1,closed:[]},true)}
  fastLink=false
  const prior=motionSocket;motionSocket=null;prior?.close()
 
@@ -1385,6 +1423,7 @@ function leaveRoom(){
  roomKey='';$('online').hidden=true
 }
 function syncPeers(data){
+ applyDoors(data.doors)
  const now=performance.now();showBell(data.doorbell);showInvite(data.invite)
  peers=data.players.map(v=>{
   const last=peers.find(w=>w.id===v.id)
@@ -1422,7 +1461,7 @@ async function connectRoom(key,action){
  const res=await sendRoom(key,action)
  if(!res.ok){$('notice').textContent=res.status===404?'Room closed or code incorrect.':res.status===429?'Server full (20/20). Host a new room.':'Could not connect. Try again.';return}
  const data=await res.json()
- roomKey=data.room;homeSlot=data.slot??0;saveHome();syncPeers(data);startCity();expandRooms(false)
+ roomKey=data.room;doorBusy=false;applyDoors(data.doors||{rev:-1,closed:[]},true);homeSlot=data.slot??0;saveHome();syncPeers(data);startCity();expandRooms(false)
  const epoch=++roomEpoch;retryMotionAt=performance.now()+20000;openMotion(epoch)
  $('notice').textContent=''
  }catch{$('notice').textContent='Connection failed. Try again or play solo.'}
